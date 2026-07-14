@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: pony-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: pony_root_2024
+      MYSQL_DATABASE: pony_smart_edu
+      MYSQL_USER: pony
+      MYSQL_PASSWORD: pony_pass_2024
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    command:
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --default-authentication-plugin=mysql_native_password
+    volumes:
+      - pony-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ppony_root_2024"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: pony-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - pony-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pony-backend
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      APP_PORT: 3000
+      APP_HOST: 0.0.0.0
+      APP_BASE_URL: http://localhost:3000
+      APP_CORS_ORIGINS: http://localhost:5173,http://localhost:8080
+      APP_MASTER_KEY: ${APP_MASTER_KEY:-REPLACE_WITH_BASE64_32BYTE_KEY=}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: pony
+      DB_PASSWORD: pony_pass_2024
+      DB_DATABASE: pony_smart_edu
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:-pony_jwt_change_me}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-pony_refresh_change_me}
+    ports:
+      - "3000:3000"
+    volumes:
+      - pony-uploads:/app/uploads
+
+volumes:
+  pony-mysql-data:
+  pony-redis-data:
+  pony-uploads:
